@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fixed the secrets check that `rolling_update` runs before it starts: it failed with `'master_project_dir' is
+  undefined` for an inventory whose `*_config_files` refer to a `*_project_dir` variable, because the check read those
+  lists from the `common` role, which does not have the defaults of the owning role. Each of the master, filer, admin,
+  volume and worker roles now has its own `secrets_preflight` tasks that pass their own `*_config_files` to the common
+  check, and the playbook runs the tasks of the host's role.
+
 ## 0.1.11 (2026-11-19)
 
 - The wait for the EC shards after a volume server start no longer polls the shard count at the master. That count keeps
