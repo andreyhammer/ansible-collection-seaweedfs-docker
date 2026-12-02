@@ -507,6 +507,19 @@ guard() {
     fi
     grep -q 'Set seaweed_large_disk explicitly' <<<"$out" || { echo "FAIL: wrong error" >&2; tail -20 <<<"$out" >&2; return 1; }
     echo "OK: missing seaweed_large_disk rejected"
+
+    log "Guard: master_default_replication must be at most three digits"
+    if out=$(ansible-playbook -i localhost, guard_replication.yml -e master_default_replication=010004 2>&1); then
+        echo "FAIL: master_default_replication=010004 was accepted" >&2
+        return 1
+    fi
+    grep -q 'SeaweedFS ignores every digit' <<<"$out" || { echo "FAIL: wrong error" >&2; tail -20 <<<"$out" >&2; return 1; }
+    local good
+    for good in '' 010 000 255; do
+        out=$(ansible-playbook -i localhost, guard_replication.yml -e "master_default_replication='$good'" 2>&1) \
+            || { echo "FAIL: master_default_replication='$good' was refused" >&2; tail -20 <<<"$out" >&2; return 1; }
+    done
+    echo "OK: a longer replication string is refused, valid ones pass"
 }
 
 # One Compose project per node: the node compose file lists every container, works by hand, and containers made by
