@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The master role refuses a `master_default_replication` that is not empty or at most three digits (value up to 255).
+  SeaweedFS reads only the first three digits and silently ignores the rest, so a value such as `"010004"` ran as
+  `"010"`; the Rust volume server rejects it. The example in `docs/CONFIGURATION.md` had that value and now shows `"010"`.
+
 ## 0.1.11 (2026-11-19)
 
 - The wait for the EC shards after a volume server start no longer polls the shard count at the master. That count keeps

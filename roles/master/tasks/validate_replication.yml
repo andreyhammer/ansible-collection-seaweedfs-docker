@@ -1,0 +1,14 @@
+---
+# SeaweedFS reads only the first three digits of a replication string ((data center)(rack)(server)) and silently
+# ignores the rest, so "010004" runs as "010"; the Rust volume server rejects such a string. Refuse it here.
+- name: Check master_default_replication
+  ansible.builtin.assert:
+    that: >-
+      (master_default_replication | string | length == 0)
+      or ((master_default_replication | string) is match('^[0-9]{1,3}$')
+          and (master_default_replication | string | int) <= 255)
+    fail_msg: >-
+      master_default_replication is "{{ master_default_replication }}". It must be empty or a quoted string of at most
+      three digits, (data center)(rack)(server), with a value of at most 255, e.g. "010": SeaweedFS ignores every digit
+      after the third.
+    quiet: true

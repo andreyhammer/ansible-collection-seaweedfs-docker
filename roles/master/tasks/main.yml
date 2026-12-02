@@ -11,6 +11,9 @@
       Add or remove masters in pairs.
     quiet: true
 
+- name: Validate the default replication
+  ansible.builtin.include_tasks: validate_replication.yml
+
 - name: Check the image variant
   ansible.builtin.include_role:
     name: andreyhammer.seaweedfs_docker.common

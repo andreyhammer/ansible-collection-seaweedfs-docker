@@ -1,0 +1,12 @@
+---
+# Negative test: a replication string longer than three digits must be refused by the master role. Run with
+# `-i localhost,` and `-e master_default_replication=...`.
+- name: The master default replication is checked
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Run the replication check
+      ansible.builtin.include_role:
+        name: andreyhammer.seaweedfs_docker.master
+        tasks_from: validate_replication

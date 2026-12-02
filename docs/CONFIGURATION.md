@@ -96,7 +96,7 @@ seaweed_environment:
   GRPC_GO_KEEPALIVE_TIME_MS: "20000"
 seaweed_localtime: true
 seaweed_logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
-master_default_replication: "010004"
+master_default_replication: "010"
 master_volume_size_limit_mb: 30000
 master_config_files:
   - {src: files/master.toml, dest: /opt/seaweed/config/master/master.toml, container_path: /etc/seaweedfs/master.toml}
@@ -138,7 +138,7 @@ filer_s3_idle_timeout: 3600
 | `masters_list` | `[]`, **required** | `["10.0.0.11:9333", ...]` |
 | `node_num` | required per alias | Node number |
 | `master_port` | `9333` | |
-| `master_default_replication` | `""` | `-defaultReplication`, e.g. `"010"`; empty = SeaweedFS default |
+| `master_default_replication` | `""` | `-defaultReplication`, three digits (data center)(rack)(server), e.g. `"010"`; empty = SeaweedFS default. Anything else is refused: SeaweedFS ignores digits after the third |
 | `master_volume_size_limit_mb` | `""` | `-volumeSizeLimitMB`; empty = SeaweedFS default |
 
 The container is started with `-peers` set to the full list, so every master must be in `masters_list`.
