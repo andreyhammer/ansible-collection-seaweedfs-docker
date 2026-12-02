@@ -7,6 +7,9 @@
   lists from the `common` role, which does not have the defaults of the owning role. Each of the master, filer, admin,
   volume and worker roles now has its own `secrets_preflight` tasks that pass their own `*_config_files` to the common
   check, and the playbook runs the tasks of the host's role.
+- The master role refuses a `master_default_replication` that is not empty or at most three digits (value up to 255).
+  SeaweedFS reads only the first three digits and silently ignores the rest, so a value such as `"010004"` ran as
+  `"010"`; the Rust volume server rejects it. The example in `docs/CONFIGURATION.md` had that value and now shows `"010"`.
 
 ## 0.1.11 (2026-11-19)
 
