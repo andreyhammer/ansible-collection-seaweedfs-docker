@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.12 (2026-12-02)
 
 - Fixed the secrets check that `rolling_update` runs before it starts: it failed with `'master_project_dir' is
   undefined` for an inventory whose `*_config_files` refer to a `*_project_dir` variable, because the check read those
