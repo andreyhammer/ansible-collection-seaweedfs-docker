@@ -47,7 +47,7 @@ Notes for the Red Hat family:
 ```bash
 ansible-galaxy collection install \
   git+https://github.com/ansible-collections/community.library_inventory_filtering.git,1.1.5 \
-  git+https://github.com/ansible-collections/community.docker.git,5.4.1 \
+  git+https://github.com/ansible-collections/community.docker.git,5.4.2 \
   git+https://github.com/ansible-collections/ansible.posix.git,2.2.2 \
   https://github.com/andreyhammer/ansible-collection-seaweedfs-docker/releases/download/v0.1.12/andreyhammer-seaweedfs_docker-0.1.12.tar.gz
 ```
