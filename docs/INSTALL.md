@@ -50,7 +50,7 @@ ansible-galaxy collection install \
   git+https://github.com/ansible-collections/community.library_inventory_filtering.git,1.1.5 \
   git+https://github.com/ansible-collections/community.docker.git,5.4.2 \
   git+https://github.com/ansible-collections/ansible.posix.git,2.2.2 \
-  https://github.com/andreyhammer/ansible-collection-seaweedfs-docker/releases/download/v0.1.12/andreyhammer-seaweedfs_docker-0.1.12.tar.gz
+  https://github.com/andreyhammer/ansible-collection-seaweedfs-docker/releases/download/v0.2.0/andreyhammer-seaweedfs_docker-0.2.0.tar.gz
 ```
 
 From Ansible Galaxy (this also installs the dependencies from `galaxy.yml`):
@@ -63,7 +63,7 @@ Or install the archive attached to a GitHub release (replace the version as need
 
 ```bash
 ansible-galaxy collection install \
-  https://github.com/andreyhammer/ansible-collection-seaweedfs-docker/releases/download/v0.1.12/andreyhammer-seaweedfs_docker-0.1.12.tar.gz
+  https://github.com/andreyhammer/ansible-collection-seaweedfs-docker/releases/download/v0.2.0/andreyhammer-seaweedfs_docker-0.2.0.tar.gz
 ansible-galaxy collection install -r requirements.yml   # dependencies (community.docker, ansible.posix)
 ```
 
