@@ -9,6 +9,21 @@ Ansible collection that deploys, upgrades and scales a [SeaweedFS](https://githu
 with Docker Compose: masters, filers, one volume server per disk group, and erasure coding (EC) workers, with
 rolling updates and disk preparation. Tested on Debian 12, Ubuntu 24.04 and Rocky Linux 9.
 
+```mermaid
+flowchart LR
+    inv["Ansible inventory<br/>one alias = one container"] --> node
+    subgraph node["One node: one Compose project, host network"]
+        m["master01<br/>:9333"]
+        f["filer01<br/>:8888, S3 :8333"]
+        v1["volume01-dg01<br/>:8081"]
+        v2["volume01-dg02<br/>:8082"]
+        v1 --- d1[("disk01<br/>disk02")]
+        v2 --- d2[("disk03<br/>disk04")]
+    end
+```
+
+One volume server per disk group: a broken disk or a restart touches one group, not the whole node.
+
 ## What you get
 
 - Roles for masters, filers, admin, volume servers and EC workers, one container per inventory alias, with the
@@ -57,9 +72,10 @@ replication or EC), no autoscaling, and rebalancing after adding servers is stil
 ## Status and limits
 
 Stage 1. The roles pass `ansible-lint` (production profile) and an integration test on disposable nodes (see
-[Testing on disposable nodes](#testing-on-disposable-nodes)). On real hardware it has so far been used to add a
-node of four volume servers to an existing, hand-made cluster; it has not seen wide use, so expect rough
-edges and read the dry run (`--check`) before every change. Not done or not verified:
+[Testing on disposable nodes](#testing-on-disposable-nodes)). It is used on a production cluster that was
+first built by hand: there it has added nodes and run rolling upgrades across several SeaweedFS releases
+(up to 4.57). It has not seen wide use beyond that, so expect rough edges and read the dry run (`--check`)
+before every change. Not done or not verified:
 
 - Tested on Debian 12 (the full integration test), Rocky Linux 9.8 with SELinux enforcing and Ubuntu 24.04 (manual runs
   on three virtual machines each: deployment of every component, rolling updates, adding and removing
@@ -80,6 +96,8 @@ Maintained on a best-effort basis; issues and pull requests are welcome.
 - Docker Engine and the `docker compose` plugin installed on every node **before** running playbooks.
   Pre-flight checks fail with an explicit error if they are missing.
 - Keepalived and nginx are external and not managed here.
+- **SeaweedFS has no password on the master, volume server and filer ports.** Restrict them with a firewall, your own
+  or the optional [`firewall` role](roles/firewall/README.md).
 
 ## Documentation
 
@@ -90,7 +108,7 @@ Maintained on a best-effort basis; issues and pull requests are welcome.
 ## Quick start
 
 ```bash
-ansible-galaxy collection install andreyhammer.seaweedfs_docker   # other ways: docs/INSTALL.md
+# While galaxy.ansible.com is compromised, do not install from it: see "Install the collection" in docs/INSTALL.md.
 # Adapt examples/inventory/ from this repository, then export secrets:
 export SEAWEED_FILER_POSTGRES_PASSWORD=...
 ansible-playbook -i examples/inventory andreyhammer.seaweedfs_docker.site --check
