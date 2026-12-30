@@ -511,6 +511,7 @@ ec_shards() {
 # The optional firewall role: the ports close for a source that is not listed, the cluster keeps working, removal
 # opens them again. The test host reaches the nodes from the bridge gateway, 172.29.14.1.
 firewall() {
+    local version=${1:-test-a}   # what the cluster runs, so that site.yml has nothing to change
     log "Firewall: only the nodes and the listed sources reach the SeaweedFS ports"
     local out port
     code() { curl -s -m3 -o /dev/null -w '%{http_code}' "http://172.29.14.11:$1/" || true; }
@@ -527,8 +528,11 @@ firewall() {
         docker exec swfs-test-node01 curl -sf -m3 -o /dev/null "http://172.29.14.1${n#0}:9333/cluster/status" \
             || fail "node01 cannot reach the master on node$n" || return 1
     done
-    out=$(ansible-playbook "$COLLECTION.site" "${EXTRA_VARS[@]}" 2>&1) || { tail -20 <<<"$out" >&2; fail "site failed behind the firewall" || return 1; }
-    grep -qE 'changed=[1-9]' <<<"$out" && fail "site changed something behind the firewall" && return 1
+    out=$(ansible-playbook "$COLLECTION.site" "${EXTRA_VARS[@]}" -e "seaweed_version=$version" 2>&1) \
+        || { tail -20 <<<"$out" >&2; fail "site failed behind the firewall" || return 1; }
+    if grep -qE 'changed=[1-9]' <<<"$out"; then
+        fail "site changed something behind the firewall" || return 1
+    fi
     echo "  OK the nodes reach each other and site.yml passes without changes"
 
     out=$(run_firewall '{"firewall_admin_sources":["192.0.2.1"],"firewall_s3_public":false}') || { tail -20 <<<"$out" >&2; fail "firewall failed" || return 1; }
@@ -538,7 +542,9 @@ firewall() {
     out=$(run_firewall '{"firewall_admin_sources":["172.29.14.1"]}') || { tail -20 <<<"$out" >&2; fail "firewall failed" || return 1; }
     [[ $(code 9333) == 200 ]] || fail "a listed source cannot reach the master" || return 1
     out=$(run_firewall '{"firewall_admin_sources":["172.29.14.1"]}') || { tail -20 <<<"$out" >&2; fail "firewall failed" || return 1; }
-    grep -qE 'changed=[1-9]' <<<"$out" && fail "a second firewall run changed something" && return 1
+    if grep -qE 'changed=[1-9]' <<<"$out"; then
+        fail "a second firewall run changed something" || return 1
+    fi
     echo "  OK a listed source gets in, a second run changes nothing"
 
     out=$(run_firewall '{"firewall_state":"absent"}') || { tail -20 <<<"$out" >&2; fail "removing the firewall failed" || return 1; }
@@ -752,7 +758,7 @@ case ${1:-test} in
     ecshards) ec_shards ;;
     guard) guard ;;
     disks) disks ;;
-    firewall) firewall ;;
+    firewall) shift; firewall "$@" ;;
     compose) compose ;;
     update) update ;;
     down) down ;;
@@ -777,7 +783,7 @@ case ${1:-test} in
         failpath
         ec_shards
         update
-        firewall
+        firewall test-b
         verify test-b
         remove_masters
         log "ALL TESTS PASSED"
