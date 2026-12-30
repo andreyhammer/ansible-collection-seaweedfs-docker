@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- New optional role and playbook `firewall`: closes the SeaweedFS ports of every node for all but the cluster nodes and
+  `firewall_admin_sources`, in its own nftables table.
+- The dependencies in `requirements.yml` are installed from GitHub while galaxy.ansible.com is compromised.
+- Examples of nginx in front of the cluster: `examples/nginx/`.
+
 ## 0.1.12 (2026-12-02)
 
 - Fixed the secrets check that `rolling_update` runs before it starts: it failed with `'master_project_dir' is

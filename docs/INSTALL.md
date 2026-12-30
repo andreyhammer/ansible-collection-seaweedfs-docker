@@ -118,6 +118,19 @@ Dry run: add `--check` to `site` or `rolling_update` to see what would change wi
 On nodes where nothing is deployed yet it shows the files and directories that would be created, but not the
 container start-up or the waits (they need the files to exist). Both cases are covered by the integration tests.
 
+## Close the ports
+
+**SeaweedFS has no password on the master, volume server and filer ports: anyone who reaches them can read and delete
+files.** Restrict them with your own firewall or with the optional `firewall` playbook, which `site` does not run:
+
+```bash
+ansible-playbook -i examples/inventory andreyhammer.seaweedfs_docker.firewall \
+  -e '{"firewall_admin_sources": ["192.0.2.10"]}'
+```
+
+It lets in the cluster nodes and the listed sources, leaves S3 open (`firewall_s3_public`) and does not touch SSH or
+other ports; see [its README](../roles/firewall/README.md). Run it for the whole cluster before adding a node.
+
 ## Verify
 
 - Masters: `http://<master-ip>:9333/cluster/status` shows a leader and the other masters.

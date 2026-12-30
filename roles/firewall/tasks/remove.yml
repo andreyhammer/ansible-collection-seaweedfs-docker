@@ -1,0 +1,32 @@
+---
+- name: Look for the systemd unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/seaweedfs-firewall.service
+  register: firewall_unit_file
+
+- name: Stop and disable the unit
+  ansible.builtin.systemd_service:
+    name: seaweedfs-firewall.service
+    state: stopped
+    enabled: false
+  when: firewall_unit_file.stat.exists and ansible_service_mgr == 'systemd' and not ansible_check_mode
+
+- name: Check whether the rules are loaded
+  ansible.builtin.command: nft list table inet seaweedfs
+  register: firewall_loaded
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Unload the rules
+  ansible.builtin.command: nft delete table inet seaweedfs
+  changed_when: true
+  when: firewall_loaded.rc == 0 and not ansible_check_mode
+
+- name: Delete the files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/seaweedfs-firewall.service
+    - "{{ firewall_rules_file }}"

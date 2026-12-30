@@ -1,0 +1,50 @@
+# {{ ansible_managed }}
+# Closes the SeaweedFS ports of this node for everyone but the cluster nodes and the listed sources. Only this table is
+# replaced: the rules of Docker and of the operator stay untouched, everything else stays as it was.
+{% set ns = namespace(nodes=[], ports=[]) %}
+{% for h in groups['seaweed'] %}
+{%   set v = hostvars[h] %}
+{%   set ns.nodes = ns.nodes + [v.ansible_host, v.seaweed_ip | default(v.ansible_host, true)] %}
+{% endfor %}
+{% for h in groups['seaweed'] if hostvars[h].ansible_host == ansible_host %}
+{%   set v = hostvars[h] %}
+{%   set mine = [] %}
+{%   if h in groups['master'] | default([]) %}
+{%     set mine = [v.master_port | default(9333) | int] %}
+{%   elif h in groups['filer'] | default([]) %}
+{%     set mine = [v.filer_port | default(8888) | int] %}
+{%     if v.filer_s3_enabled | default(false) | bool and not firewall_s3_public | bool %}
+{%       set mine = mine + [v.filer_s3_port | default(8333) | int] %}
+{%     endif %}
+{%     if v.filer_s3_enabled | default(false) | bool %}
+{%       set ns.ports = ns.ports + [(v.filer_s3_port | default(8333) | int) + 10000] %}
+{%     endif %}
+{%   elif h in groups['admin'] | default([]) %}
+{%     set mine = [v.admin_port | default(23646) | int] %}
+{%   elif h in groups['volume'] | default([]) %}
+{%     set mine = [v.volume_port | default(8080 + (v.volume_dg | int)) | int] %}
+{%   elif v.worker_metrics_port | default(0) | int > 0 %}
+{%     set ns.ports = ns.ports + [v.worker_metrics_port | int] %}
+{%   endif %}
+{%   for p in mine %}
+{#     Every server port has its gRPC port at +10000; the S3 one is added above, also when S3 itself is public. #}
+{%     set ns.ports = ns.ports + [p] + ([p + 10000] if p != v.filer_s3_port | default(8333) | int else []) %}
+{%   endfor %}
+{% endfor %}
+table inet seaweedfs
+delete table inet seaweedfs
+
+table inet seaweedfs {
+    set allowed {
+        type ipv4_addr
+        flags interval
+        auto-merge
+        elements = { {{ (ns.nodes + firewall_admin_sources) | unique | sort | join(', ') }} }
+    }
+
+    chain input {
+        type filter hook input priority filter; policy accept;
+        iif "lo" accept
+        tcp dport { {{ (ns.ports + firewall_extra_ports | map('int') | list) | unique | sort | join(', ') }} } ip saddr != @allowed drop
+    }
+}
