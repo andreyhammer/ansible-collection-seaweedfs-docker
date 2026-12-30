@@ -1,0 +1,71 @@
+# {{ ansible_managed }}
+# Admin UI, and optionally the built-in pages of the masters, volume servers and filers.
+# /master/N, /volume/N and /filer/N number the inventory aliases of a group in alphabetical order.
+# The filer pages read and delete any file without a password, so these paths exist only for the networks
+# listed in nginx_seaweedfs_ui_allow.
+{% set allow = nginx_seaweedfs_ui_allow | default([]) %}
+{% set components = [('master', 'master_port', 9333), ('volume', 'volume_port', 0), ('filer', 'filer_port', 8888)] %}
+upstream seaweedfs_admin {
+{% for h in groups['admin'] | sort %}
+    server {{ hostvars[h].seaweed_ip | default(hostvars[h].ansible_host, true) }}:{{ hostvars[h].admin_port | default(23646) }};
+{% endfor %}
+}
+{% if allow %}
+{% for name, port_var, port in components %}
+
+map $request_uri $seaweedfs_{{ name }} {
+{% for h in groups[name] | sort %}
+{%   set default_port = 8080 + (hostvars[h].volume_dg | default(0) | int) if name == 'volume' else port %}
+    "~^/{{ name }}/{{ loop.index }}(/|\?|$)" {{ hostvars[h].seaweed_ip | default(hostvars[h].ansible_host, true) }}:{{ default_port if name == 'volume' else hostvars[h][port_var] | default(port) }};
+{% endfor %}
+    default "";
+}
+{% endfor %}
+{% endif %}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name {{ nginx_admin_server_name }};
+
+    ssl_certificate {{ nginx_admin_certificate }};
+    ssl_certificate_key {{ nginx_admin_certificate_key }};
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    access_log /var/log/nginx/{{ nginx_admin_server_name }}-access.log main;
+    error_log /var/log/nginx/{{ nginx_admin_server_name }}-error.log;
+
+    proxy_connect_timeout 600;
+    proxy_send_timeout 600;
+    proxy_read_timeout 600;
+    send_timeout 600;
+
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+    location / {
+        proxy_pass http://seaweedfs_admin;
+    }
+{% if allow %}
+{% for name, path in [('master', '/'), ('volume', '/ui/index.html'), ('filer', '/')] %}
+
+    location /{{ name }}/ {
+{% for net in allow %}
+        allow {{ net }};
+{% endfor %}
+        deny all;
+        if ($seaweedfs_{{ name }} = "") {
+            return 404;
+        }
+        proxy_pass http://$seaweedfs_{{ name }}{{ path }};
+    }
+{% endfor %}
+
+    # Static files of the master, volume server and filer pages.
+    location /seaweedfsstatic/ {
+        proxy_pass http://{% set m = groups['master'] | sort | first %}{{ hostvars[m].seaweed_ip | default(hostvars[m].ansible_host, true) }}:{{ hostvars[m].master_port | default(9333) }};
+    }
+{% endif %}
+}

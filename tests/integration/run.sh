@@ -385,6 +385,36 @@ failpath() {
     verify test-a
 }
 
+# The leader as master0N (172.29.14.1N) sees it; empty when it has none or does not answer.
+raft_leader() {
+    local n=${1:-4}
+    curl -s -m3 "http://172.29.14.$((10 + n)):9333/cluster/status" | python3 -c '
+import json, sys
+status = json.load(sys.stdin)
+print(sys.argv[1] if status.get("IsLeader") else status.get("Leader", "").split(":")[0])' "172.29.14.$((10 + n))" 2>/dev/null || true
+}
+
+wait_raft_leader_not() {
+    local leader _
+    for _ in $(seq 1 60); do
+        leader=$(raft_leader)
+        [[ -n $leader && $leader != "$1" && $leader != "$2" ]] && return 0
+        sleep 1
+    done
+    fail "no new raft leader within 60 s"
+}
+
+# All five masters name the same leader.
+wait_masters_agree() {
+    local n seen leader _
+    for _ in $(seq 1 60); do
+        seen=$(for n in 1 2 3 4 5; do leader=$(raft_leader "$n"); echo "${leader:-none}"; done | sort -u)
+        [[ $seen == 172.29.14.* && $seen != *$'\n'* ]] && return 0
+        sleep 2
+    done
+    fail "the masters do not agree on a leader: $seen"
+}
+
 # Remove the two extra masters again (5 -> 3) and refresh every service with the shorter list.
 remove_masters() {
     local out
@@ -397,14 +427,25 @@ remove_masters() {
     echo "  OK removing a single master is rejected"
 
     log "Remove masters: master04 and master05 leave the raft cluster (one of them is made the leader first)"
-    local leader_ip i
-    for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
-        leader_ip=$(weed_shell <<<"cluster.raft.ps" | sed -n 's/^ *\* \(172\.29\.14\.[0-9]*\):.*(Leader).*/\1/p')
+    # Force elections until master04 or master05 leads. The leader and one more of the first three masters stay stopped
+    # until another leader appears: restarting the leader alone lets it come back before the others vote (an election
+    # takes 10-20 s). Three candidates are left, two of them wanted.
+    local leader_ip i n other
+    for i in $(seq 1 12); do
+        leader_ip=$(raft_leader)
         [[ $leader_ip == 172.29.14.14 || $leader_ip == 172.29.14.15 ]] && break
-        echo "  leader is ${leader_ip:-unknown}, restarting it to get another election"
-        [[ -n $leader_ip ]] && docker exec "swfs-test-node0$((${leader_ip##*.} - 10))" docker restart "master0$((${leader_ip##*.} - 10))" >/dev/null
-        sleep 15
+        n=$((${leader_ip##*.} - 10))
+        ((n >= 1 && n <= 3)) || { fail "no raft leader to replace (got '$leader_ip')" || return 1; }
+        other=$((n % 3 + 1))
+        echo "  leader is $leader_ip, stopping it and master0$other to get another election"
+        docker exec "swfs-test-node0$n" docker stop "master0$n" >/dev/null
+        docker exec "swfs-test-node0$other" docker stop "master0$other" >/dev/null
+        wait_raft_leader_not "$leader_ip" "172.29.14.$((10 + other))" || return 1
+        docker exec "swfs-test-node0$n" docker start "master0$n" >/dev/null
+        docker exec "swfs-test-node0$other" docker start "master0$other" >/dev/null
+        wait_masters_agree || return 1
     done
+    leader_ip=$(raft_leader)
     [[ $leader_ip == 172.29.14.14 || $leader_ip == 172.29.14.15 ]] || fail "could not make master04 or master05 the leader" || return 1
     echo "  leader before the removal: $leader_ip"
     out=$(ansible-playbook "$COLLECTION.remove_masters" "${EXTRA_VARS[@]}" -e target_masters=master04,master05 2>&1) \
@@ -444,12 +485,20 @@ ec_shards() {
     out=$(printf 'lock\nec.encode -volumeId=%s -shardReplicaPlacement=000\nunlock\n' "$vid" | weed_shell) || true
     grep -q 'Successfully completed EC encoding' <<<"$out" || { tail -5 <<<"$out" >&2; fail "ec.encode of volume $vid failed" || return 1; }
     sleep 5
-    # A shard file on a first-group disk (disk01/disk02) of node01-03 belongs to that node's dg01 volume server.
-    for n in 1 2 3; do
-        file=$(docker exec "swfs-test-node0$n" sh -c "find /mnt/disk01 /mnt/disk02 -name '$vid.ec[0-9][0-9]' | head -1")
-        if [[ -n $file ]]; then alias="volume0$n-dg01"; break; fi
+    # Pick a volume server with at least two shards, so that one is left after the deletion (14 shards on eight servers:
+    # there always is one). dg01 uses disk01/disk02, dg02 uses disk03/disk04.
+    local dg dirs files
+    for n in 1 2 3 4; do
+        for dg in 1 2; do
+            dirs="/mnt/disk0$((2 * dg - 1)) /mnt/disk0$((2 * dg))"
+            files=$(docker exec "swfs-test-node0$n" sh -c "find $dirs -name '$vid.ec[0-9][0-9]' 2>/dev/null") || true
+            (($(grep -c . <<<"$files") >= 2)) || continue
+            alias="volume0$n-dg0$dg"
+            file=$(head -1 <<<"$files")
+            break 2
+        done
     done
-    [[ -n $alias ]] || fail "no shard of volume $vid found on a dg01 disk" || return 1
+    [[ -n $alias ]] || fail "no volume server holds two shards of volume $vid" || return 1
     echo "  volume $vid is erasure coded; deleting $file on $alias"
     docker exec "swfs-test-node0$n" rm -f "$file"
     out=$(ansible-playbook "$COLLECTION.rolling_update" "${EXTRA_VARS[@]}" -e seaweed_version=test-b -e target_group=volume \
