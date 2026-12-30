@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-30)
 
 - New optional role and playbook `firewall`: closes the SeaweedFS ports of every node for all but the cluster nodes and
   `firewall_admin_sources`, in its own nftables table.
