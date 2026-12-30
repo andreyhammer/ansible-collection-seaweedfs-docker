@@ -1,0 +1,24 @@
+---
+# Usage: ansible-playbook andreyhammer.seaweedfs_docker.firewall -e '{"firewall_admin_sources": ["192.0.2.10"]}'
+# Closes the SeaweedFS ports on every node for all but the cluster nodes and firewall_admin_sources (also settable in
+# group_vars). Optional: site.yml does not run it. Remove the rules with -e firewall_state=absent.
+- name: Pick one alias per node
+  hosts: seaweed
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Group one alias of every node
+      ansible.builtin.group_by:
+        key: >-
+          {{ 'seaweed_firewall' if inventory_hostname == (groups['seaweed'] | sort | map('extract', hostvars)
+          | selectattr('ansible_host', 'equalto', ansible_host) | map(attribute='inventory_hostname') | first)
+          else 'seaweed_firewall_done' }}
+      changed_when: false
+
+- name: Firewall of the SeaweedFS nodes
+  hosts: seaweed_firewall
+  gather_facts: false
+  become: true
+  roles:
+    - role: andreyhammer.seaweedfs_docker.firewall
+      tags: [firewall]

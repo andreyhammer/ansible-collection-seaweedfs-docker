@@ -1,0 +1,14 @@
+---
+# present | absent (absent removes the rules, the unit and the file).
+firewall_state: present
+# Required: IPv4 addresses or networks that may open the SeaweedFS ports besides the cluster nodes themselves
+# (the operator's machines, monitoring, anything else that talks to the cluster directly).
+firewall_admin_sources: []
+# S3 stays reachable for everyone (it checks access keys once the first user exists). Set to false when clients reach
+# S3 only through a proxy on the cluster nodes.
+firewall_s3_public: true
+# Further TCP ports to close in the same way, for example metrics ports set through *_extra_args.
+firewall_extra_ports: []
+# Install the package nftables when it is missing.
+firewall_install_packages: true
+firewall_rules_file: /etc/seaweedfs-firewall.nft

@@ -1,0 +1,28 @@
+---
+- name: Validate the firewall settings
+  ansible.builtin.assert:
+    that:
+      - firewall_state in ['present', 'absent']
+      - firewall_state == 'absent' or firewall_admin_sources | length > 0
+      - >-
+        firewall_state == 'absent' or (firewall_admin_sources
+        + groups['seaweed'] | map('extract', hostvars, 'ansible_host') | list
+        + groups['seaweed'] | map('extract', hostvars) | selectattr('seaweed_ip', 'defined')
+        | map(attribute='seaweed_ip') | select | list)
+        | reject('match', '^([0-9]{1,3}[.]){3}[0-9]{1,3}(/[0-9]{1,2})?$') | list | length == 0
+    fail_msg: >-
+      Set firewall_admin_sources to the IPv4 addresses or networks that manage the cluster. All entries, ansible_host
+      and seaweed_ip must be IPv4 addresses (names are not resolved).
+    quiet: true
+
+- name: Detect the service and package managers
+  ansible.builtin.setup:
+    gather_subset: ["!all", "!min", pkg_mgr, service_mgr]
+
+- name: Remove the firewall rules
+  ansible.builtin.include_tasks: remove.yml
+  when: firewall_state == 'absent'
+
+- name: Apply the firewall rules
+  ansible.builtin.include_tasks: apply.yml
+  when: firewall_state == 'present'

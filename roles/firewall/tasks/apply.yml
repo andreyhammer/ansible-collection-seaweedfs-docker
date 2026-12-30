@@ -1,0 +1,44 @@
+---
+- name: Install nftables
+  ansible.builtin.package:
+    name: nftables
+    state: present
+  when: firewall_install_packages | bool
+
+- name: Write the rules
+  ansible.builtin.template:
+    src: seaweedfs-firewall.nft.j2
+    dest: "{{ firewall_rules_file }}"
+    mode: "0644"
+    validate: nft -c -f %s
+  register: firewall_rules
+
+- name: Check whether the rules are loaded
+  ansible.builtin.command: nft list table inet seaweedfs
+  register: firewall_loaded
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Load the rules
+  ansible.builtin.command: "nft -f {{ firewall_rules_file | quote }}"
+  changed_when: true
+  when: not ansible_check_mode and (firewall_rules is changed or firewall_loaded.rc != 0)
+
+- name: Load the rules at boot
+  when: ansible_service_mgr == 'systemd'
+  block:
+    - name: Install the systemd unit
+      ansible.builtin.template:
+        src: seaweedfs-firewall.service.j2
+        dest: /etc/systemd/system/seaweedfs-firewall.service
+        mode: "0644"
+      register: firewall_unit
+
+    - name: Enable the unit
+      ansible.builtin.systemd_service:
+        name: seaweedfs-firewall.service
+        state: started
+        enabled: true
+        daemon_reload: "{{ firewall_unit is changed }}"
+      when: not ansible_check_mode

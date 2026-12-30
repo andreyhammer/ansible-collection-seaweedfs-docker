@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+[Unit]
+Description=SeaweedFS firewall rules
+# nftables.service starts with "flush ruleset" on Debian: load these rules after it and again whenever it reloads.
+After=nftables.service
+PartOf=nftables.service
+ReloadPropagatedFrom=nftables.service
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f {{ firewall_rules_file }}
+ExecReload=/usr/sbin/nft -f {{ firewall_rules_file }}
+ExecStop=/usr/sbin/nft delete table inet seaweedfs
+
+[Install]
+# nftables.service in the list: starting it again after a stop brings these rules back too.
+WantedBy=multi-user.target nftables.service
