@@ -17,7 +17,8 @@ On every SeaweedFS node (tested on Debian 12 and Rocky Linux 9.8, see "Supported
 - Network access between nodes on the ports in `CONFIGURATION.md` (masters 9333, filer 8888, admin 23646,
   volume servers 8081-80NN, plus the gRPC ports SeaweedFS derives from them).
 
-Keepalived, nginx and certificates are outside the collection.
+Keepalived, nginx and certificates are outside the collection. S3 listens only on the
+  node address, so a virtual IP needs a proxy in front of it: see [the nginx example](../examples/nginx/README.md).
 
 ### Supported systems
 
